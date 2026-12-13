@@ -59,6 +59,7 @@ const char* g_wait_fmt = "Waiting for %s ...";
 volatile LONG g_left_pending; // bit per car: show "left" message
 bool g_wait_shown;
 bool g_debug;
+bool g_autodrive;           // test input: full throttle, steering changes every 2 s
 
 void store(int car, unsigned tick, const Input& in)
 {
@@ -114,7 +115,8 @@ void schedule_local(unsigned upto)
 
 // Car records also hold pointers (sounds, models) whose values differ between
 // machines; dwords in the heap/module address range are left out. As floats
-// these are ~1e-37, which no simulation value is. Same for a render-only flag.
+// these are ~1e-37, which no simulation value is. Same for render-only data:
+// a flag and two blocks of screen coordinates, written while the car is drawn.
 unsigned hash_car(int i)
 {
     unsigned h = 2166136261u;
@@ -122,6 +124,7 @@ unsigned hash_car(int i)
     for (int k = 0; k < game::car_record_size() / 4; ++k) {
         unsigned v = r[k];
         if (v >= 0x00400000u && v < 0x10000000u) continue;
+        if ((k >= 0x7c8 / 4 && k < 0x838 / 4) || (k >= 0x928 / 4 && k < 0x998 / 4)) continue;
         if (k == 0x6d0 / 4) v &= ~1u; // flags: bit 0 is set by rendering (car not drawn)
         h = (h ^ v) * 16777619u;
     }
@@ -224,7 +227,7 @@ unsigned gate(game::Timer* t)
         LOG("race: first tick");
     }
     apply(tick);
-    if (g_debug && tick % 640 == 0 && tick <= 3200) { // dumps for comparing machines
+    if (g_debug && tick % kHashEvery == 0 && tick <= 3200) { // dumps for comparing machines
         char path[MAX_PATH];
         snprintf(path, sizeof(path), "%srclan_dump_%u.bin", config::game_dir(), tick);
         if (FILE* f = fopen(path, "wb")) {
@@ -282,6 +285,7 @@ unsigned __fastcall timer(game::Timer* t)
         }
         g_raw = game::get_controls(0);
         if (!focused()) g_raw = {}; // keys meant for another window
+        if (g_autodrive) g_raw = {1.0f, (float)((int)(t->count / 120 % 3) - 1), 0};
         g_flags |= g_raw.flags;
         game::single_view(g_local);
         game::paused() = false;
@@ -360,6 +364,7 @@ void begin(const Start& s, int my_slot, SendInput send, SendHash hash)
     game::start_race(s.opt, s.entries, s.ncars);
     for (int i = 0; i < s.ncars; ++i) g_ctrl[i] = game::race_running() ? game::controller(i) : 0;
     g_debug = config::get_int("Debug", "RaceDump", 0) != 0;
+    g_autodrive = config::get_int("Debug", "AutoDrive", 0) != 0;
     if (g_debug) {
         LOG("race: ctrl %d %d %d %d", g_ctrl[0], g_ctrl[1], g_ctrl[2], g_ctrl[3]);
         const unsigned* p = reinterpret_cast<const unsigned*>(A(0x10ea7d8));

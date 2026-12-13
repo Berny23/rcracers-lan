@@ -50,7 +50,7 @@ static void netrace_gui(void*)
     if (!game::local_car(&car)) return;
     static race::Start s;
     std::memset(&s, 0, sizeof(s));
-    s.opt = {game::ModeSingle, 1, g_nr_track, 1, 1, 0, 0, 2, 0, g_nr_seed};
+    s.opt = {game::ModeSingle, 1, g_nr_track, 1, 1, 0, 0, 2, 0, g_nr_seed, {}};
     const char* names[] = {"Test"};
     s.ncars = game::build_table(s.opt, &car, names, g_nr_bots, true, s.entries);
     for (int i = 0; i < game::kMaxCars; ++i) s.slot_of_car[i] = i == 0 ? 0 : -1;
@@ -153,7 +153,7 @@ static void run(char* line)
         sscanf(args, "%d %u %d", &g_nr_track, &g_nr_seed, &g_nr_bots);
         LOG("automation: netrace track %d seed %u bots %d", g_nr_track, g_nr_seed, g_nr_bots);
         wnd::run_on_gui(netrace_gui, nullptr);
-    } else if (!std::strcmp(cmd, "lan")) { // lan host | join ADDR | start | opt ROW DIR | leave
+    } else if (!std::strcmp(cmd, "lan")) { // lan host | join ADDR | start | opt ROW DIR | leave | toggle
         static char lan_cmd[128];
         while (*args == ' ') ++args;
         snprintf(lan_cmd, sizeof(lan_cmd), "%s", args);

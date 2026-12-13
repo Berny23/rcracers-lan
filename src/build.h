@@ -5,11 +5,12 @@
 //
 // The code names addresses as they are in the German retail 2.0 build;
 // A() translates them for the running build. Supported: German retail 2.0
-// ("Graupner Edition", Jul 28 2000) and the English "Traxxas Edition"
-// (Jun 6 2000). Function signatures are still verified on every build.
+// ("Graupner Edition", Jul 28 2000), the English "Traxxas Edition"
+// (Jun 6 2000) and English 2.0 (Jun 28 2000). Function signatures are still
+// verified on every build.
 namespace rclan::build {
 
-enum Id { Unknown, German, English };
+enum Id { Unknown, German, Traxxas, English };
 
 Id id();
 const char* name();

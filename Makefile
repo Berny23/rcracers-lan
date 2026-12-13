@@ -16,10 +16,11 @@ VERSION  := 1.0.0
 # Game folder (the one with RCRacers.exe), e.g. make install GAME_DIR=/path/to/RCRacersDeluxe
 GAME_DIR ?=
 
-UAL_VERSION := v10.0.2
-UAL_SHA256  := c8cb367641de962cb10be44786359a23be013c4f96962eb8120ff237f1561139
+# v9.7.0: the newest release that still runs on Windows 7.
+UAL_VERSION := v9.7.0
+UAL_SHA256  := 768d3ad612b8bbf16189c8dddd9626bb8d26eb7626a90339703ae0adb2c71390
 UAL_DIR     := third_party/ual-$(UAL_VERSION)
-UAL_ZIP     := $(UAL_DIR)/Ultimate-ASI-Loader-NoPDB.zip
+UAL_ZIP     := $(UAL_DIR)/Ultimate-ASI-Loader.zip
 UAL_DLL     := $(UAL_DIR)/extracted/dinput8.dll
 
 SRCS := $(wildcard src/*.cpp)
@@ -49,7 +50,7 @@ $(PEER): tools/peer.cpp build/net.o build/race.o build/game.o build/build.o buil
 # it picks its proxy role from its own file name, so we install it as winmm.dll.
 $(UAL_ZIP):
 	mkdir -p $(UAL_DIR)
-	curl -sSL -o $@ https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/$(UAL_VERSION)/Ultimate-ASI-Loader-NoPDB.zip
+	curl -sSL -o $@ https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/$(UAL_VERSION)/Ultimate-ASI-Loader.zip
 	echo "$(UAL_SHA256)  $@" | sha256sum -c -
 
 $(UAL_DLL): $(UAL_ZIP)

@@ -19,6 +19,7 @@ Unofficial LAN multiplayer mod for 3D Ultra Radio Control Racers Deluxe (2000). 
 
 - 3D Ultra RC Racers Deluxe, German (Graupner Edition): version 2.0, built July 28, 2000
 - 3D Ultra RC Racers Deluxe Traxxas Edition, English: version 2.0, built June 6, 2000
+- 3D Ultra RC Racers Deluxe, English: version 2.0, built June 28, 2000
 
 All players need the same version of the game and the mod.
 
@@ -29,6 +30,8 @@ All players need the same version of the game and the mod.
 3. Start the game.
 
 If the mod is not loading automatically on Linux, add `WINEDLLOVERRIDES="winmm=n,b"` to its start parameters.
+
+Windows 7 also needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x86.exe) (x86).
 
 ## Playing
 

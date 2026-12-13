@@ -7,7 +7,8 @@
 //   REJECT  h->c  reason u8
 //   LOBBY   h->c  n u8, n x {slot u8, name[32]}
 //   PING    both  (keepalive; any traffic resets the timeout)
-//   CAR      c->h  the client's car: cls i32, skill i32, p6 i32, record[300]
+//   CAR      c->h  the client's car: cls i32, skill i32, p6 i32, record[300],
+//                  then its tracks (comma-separated internal names, 0-terminated)
 //   STATUS   c->h  busy u8 (in a race / looking at results)
 //   SETTINGS h->c  RaceSettings
 //   START    h->c  race::Start (the complete race setup)
@@ -32,7 +33,7 @@ namespace rclan::net {
 
 namespace {
 
-constexpr unsigned char kProto = 3;
+constexpr unsigned char kProto = 4;
 constexpr int kDefaultPort = 47625;
 constexpr DWORD kQueryInterval = 1500, kGameExpiry = 5000;
 constexpr DWORD kPingInterval = 2000, kPeerTimeout = 10000, kConnectTimeout = 5000;
@@ -60,6 +61,8 @@ UINT g_msg;
 Snapshot g_snap;              // what the UI sees
 char g_name[kNameLen] = "Player";
 enum class Cmd { None, Host, Join, Leave } g_cmd = Cmd::None;
+Status g_leave_status = Status::None; // shown after Cmd::Leave
+char g_leave_detail[64];
 char g_cmd_addr[64];
 
 // -- network-thread-only state ----------------------------------------------
@@ -82,6 +85,8 @@ CRITICAL_SECTION g_send_cs; // sends come from the network and the GUI thread
 const struct SendCsInit { SendCsInit() { InitializeCriticalSection(&g_send_cs); } } g_send_cs_init;
 game::Car g_cars[kMaxPlayers];   // host: everyone's car (guarded by g_cs)
 game::Car g_my_car;              // guarded by g_cs
+char g_tracks[kMaxPlayers][kTracksLen]; // host: everyone's tracks (guarded by g_cs)
+char g_my_tracks[kTracksLen];    // guarded by g_cs
 bool g_my_car_set, g_my_car_dirty;
 bool g_my_busy, g_my_busy_dirty;
 bool g_settings_dirty;           // host: broadcast settings
@@ -342,16 +347,18 @@ void send_settings(SOCKET s = INVALID_SOCKET)
 
 void send_my_car()
 {
-    char b[12 + game::kRecordSize];
+    char b[12 + game::kRecordSize + kTracksLen];
     EnterCriticalSection(&g_cs);
     bool ok = g_my_car_set;
     std::memcpy(b, &g_my_car.cls, 4);
     std::memcpy(b + 4, &g_my_car.skill, 4);
     std::memcpy(b + 8, &g_my_car.p6, 4);
     std::memcpy(b + 12, g_my_car.record, game::kRecordSize);
+    int len = 12 + game::kRecordSize;
+    len += snprintf(b + len, kTracksLen, "%s", g_my_tracks) + 1;
     g_my_car_dirty = false;
     LeaveCriticalSection(&g_cs);
-    if (ok) send_frame(g_session.s, CAR, b, sizeof(b));
+    if (ok) send_frame(g_session.s, CAR, b, len);
 }
 
 void send_my_status()
@@ -374,6 +381,8 @@ void host_race_frame(Conn& p, unsigned char type, const char* d, int len)
         std::memcpy(&g_cars[p.slot].skill, d + 4, 4);
         std::memcpy(&g_cars[p.slot].p6, d + 8, 4);
         std::memcpy(g_cars[p.slot].record, d + 12, game::kRecordSize);
+        snprintf(g_tracks[p.slot], kTracksLen, "%.*s", len - 12 - game::kRecordSize,
+                 d + 12 + game::kRecordSize);
         g_snap.have_car[p.slot] = true;
         LeaveCriticalSection(&g_cs);
         g_dirty = true;
@@ -827,7 +836,8 @@ void tick()
         LOG("net: leaving");
         stop_all();
         set_mode(Mode::Idle);
-        set_status(Status::None);
+        set_status(g_leave_status, g_leave_detail);
+        g_leave_status = Status::None;
         break;
     case Cmd::None: break;
     }
@@ -1033,6 +1043,27 @@ void set_car(const game::Car& car)
     LeaveCriticalSection(&g_cs);
 }
 
+void set_tracks(const char* ids)
+{
+    EnterCriticalSection(&g_cs);
+    snprintf(g_my_tracks, sizeof(g_my_tracks), "%s", ids);
+    g_my_car_dirty = true;
+    LeaveCriticalSection(&g_cs);
+}
+
+bool has_track(int slot, const char* id)
+{
+    if (slot < 0 || slot >= kMaxPlayers || !*id) return false;
+    char list[kTracksLen + 2], want[32];
+    EnterCriticalSection(&g_cs);
+    snprintf(list, sizeof(list), ",%s,", slot == g_snap.my_slot ? g_my_tracks : g_tracks[slot]);
+    LeaveCriticalSection(&g_cs);
+    snprintf(want, sizeof(want), ",%s,", id);
+    CharLowerA(list);
+    CharLowerA(want);
+    return std::strstr(list, want) != nullptr;
+}
+
 bool car_of(int slot, game::Car* out)
 {
     if (slot < 0 || slot >= kMaxPlayers) return false;
@@ -1078,7 +1109,15 @@ void begin_pending()
 {
     static race::Start st;
     int slot;
-    if (take_start(&st, &slot)) race::begin(st, slot, race_send_input, race_send_hash);
+    if (!take_start(&st, &slot)) return;
+    race::begin(st, slot, race_send_input, race_send_hash);
+    if (race::active()) return;
+    // Not started (track missing): leave, so the host's computer drives our car.
+    EnterCriticalSection(&g_cs);
+    g_leave_status = Status::TrackMissing;
+    snprintf(g_leave_detail, sizeof(g_leave_detail), "%s", st.opt.track_id);
+    g_cmd = Cmd::Leave;
+    LeaveCriticalSection(&g_cs);
 }
 
 } // namespace rclan::net

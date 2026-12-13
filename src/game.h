@@ -17,6 +17,10 @@ bool available();
 int track_count();
 const char* track_name(int i); // display name ("Azteken")
 const char* track_id(int i);   // internal name ("aztec")
+// Every track this machine has (duel arenas included), as comma-separated
+// internal names, and a display name by internal name ("" if missing).
+void track_ids(char* out, int size);
+const char* track_name_of(const char* id);
 
 // -- the local player's car (Player1 profile, selected vehicle) ----------------
 constexpr int kRecordSize = 300;
@@ -46,6 +50,7 @@ struct Options {
     int track;       // index into the track list (duel modes: their own arena)
     int power_ups, traps, sheriff, race_type, race_length, particles;
     unsigned seed;   // RNG state for setup/loading
+    char track_id[16]; // internal track name; each machine looks it up (empty: use `track`)
 };
 
 // Host: builds the car table with the game's own functions (humans from

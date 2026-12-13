@@ -59,7 +59,7 @@ enum S {
     O_SHERIFF, O_DIFF, O_BOTS, V_SINGLE, V_DUEL, V_SERIES, V_LAPS, V_MINUTES, V_ON, V_OFF, V_EASY,
     V_HARD, V_FILL, V_NONE, V_AMATEUR, V_PRO, V_ALL, V_RANDOM, E_DUEL, E_NOCAR, E_BUSY, E_NOGAME,
     SERIES_RACE, RACING, CLICK_HINT, R_LEFT, R_WAIT, O_GAME, V_SOCCER, V_BATTLE, V_SUPER, V_CUSTOM,
-    E_MENU, PICKING, E_PICKING,
+    E_MENU, PICKING, E_PICKING, E_TRACK, E_NOTRACK,
     S_COUNT
 };
 const char* const kDe[S_COUNT] = {
@@ -85,6 +85,8 @@ const char* const kDe[S_COUNT] = {
     "Kampfball", "Super", "Eigene (%d)", "Die Auswahl geht nur vom Hauptmen\xFC" " aus.",
     "W\xE4" "hle im Spielfenster. Hauptmen\xFC" " oder Weiter f\xFC" "hrt zur\xFC" "ck.",
     "Erst die Auswahl im Spielfenster beenden.",
+    "Rennen nicht gestartet: Die Strecke \"%s\" fehlt in dieser Installation.",
+    "%s hat die Strecke \"%s\" nicht.",
 };
 const char* const kEn[S_COUNT] = {
     "NETWORK", "Player: %s", "HOST GAME", "GAMES FOUND", "Searching the network",
@@ -108,6 +110,8 @@ const char* const kEn[S_COUNT] = {
     "Battle Ball", "Super", "Custom (%d)", "Choosing works from the main menu only.",
     "Choose in the game window. Main Menu or Continue leads back.",
     "Finish choosing in the game window first.",
+    "Race not started: the track \"%s\" is missing in this installation.",
+    "%s doesn't have the track \"%s\".",
 };
 const char* const* g_text = kDe;
 
@@ -370,6 +374,7 @@ void status_line(HDC dc, int y)
     case Status::RejectedVersion: snprintf(buf, sizeof(buf), "%s", T(E_VERSION)); break;
     case Status::ConnectionLost: snprintf(buf, sizeof(buf), "%s", T(E_LOST)); break;
     case Status::HostClosed: snprintf(buf, sizeof(buf), "%s", T(E_CLOSED)); break;
+    case Status::TrackMissing: snprintf(buf, sizeof(buf), T(E_TRACK), d); break;
     default: return;
     }
     para(dc, y, buf, kError);
@@ -625,6 +630,23 @@ int options_box(HDC dc, int y, const net::RaceSettings& rs, bool editable)
     return box.bottom + 10;
 }
 
+// Track of the next race: index into the track list (-1: none), internal name.
+int next_track(const char** id)
+{
+    if (g_rs.type == net::RaceDuel) {
+        *id = g_rs.game ? "battle" : "soccer";
+        return -1;
+    }
+    int track = g_rs.track;
+    if (g_rs.type == net::RaceSeries) {
+        int list[32];
+        int count = circuit_tracks(list, 32);
+        track = count ? list[g_series_next % count] : -1;
+    }
+    *id = track >= 0 ? game::track_id(track) : "";
+    return track;
+}
+
 // Host: everything needed to start, or why not (into g_race_msg).
 bool can_start()
 {
@@ -640,6 +662,15 @@ bool can_start()
     }
     if (g_rs.type == net::RaceDuel && n != 2) {
         snprintf(g_race_msg, sizeof(g_race_msg), "%s", T(E_DUEL));
+        return false;
+    }
+    const char* id;
+    next_track(&id);
+    if (!*id) return false;
+    for (int i = 0; i < net::kMaxPlayers; ++i) {
+        if (!g_snap.players[i].used || net::has_track(i, id)) continue;
+        snprintf(g_race_msg, sizeof(g_race_msg), T(E_NOTRACK), g_snap.players[i].name,
+                 game::track_name_of(id));
         return false;
     }
     return true;
@@ -663,19 +694,19 @@ void start_race()
         names[humans] = g_snap.players[i].name;
         slots[humans++] = i;
     }
-    int track = g_rs.track;
+    const char* id;
+    int track = next_track(&id);
     if (g_rs.type == net::RaceSeries) {
         int list[32];
         int count = circuit_tracks(list, 32);
-        if (count == 0) return;
-        track = list[g_series_next % count];
-        g_series_next = (g_series_next + 1) % count;
+        g_series_next = (g_series_next + 1) % count; // can_start: count > 0
     }
     unsigned seed = GetTickCount() * 2654435761u ^ (unsigned)GetCurrentProcessId();
     bool duel = g_rs.type == net::RaceDuel;
     st.opt = {duel ? (g_rs.game ? game::ModeBattle : game::ModeSoccer) : game::ModeSingle,
               humans, track, g_rs.power_ups, g_rs.traps, g_rs.sheriff, g_rs.minutes, g_rs.length,
-              0, seed};
+              0, seed, {}};
+    if (!duel) snprintf(st.opt.track_id, sizeof(st.opt.track_id), "%s", id);
     int bots = duel || !g_rs.bots ? 0 : game::kMaxCars - humans; // duels: the two players only
     st.ncars = game::build_table(st.opt, cars, names, bots, g_rs.hard != 0, st.entries);
     for (int i = 0; i < game::kMaxCars; ++i) st.slot_of_car[i] = i < humans ? (signed char)slots[i] : -1;
@@ -997,6 +1028,9 @@ void create(HWND main)
     create_fonts();
     config::get_str("LAN", "LastAddress", "", g_addr, sizeof(g_addr));
     load_settings();
+    char tracks[net::kTracksLen];
+    game::track_ids(tracks, sizeof(tracks));
+    net::set_tracks(tracks);
     race::set_texts(T(R_LEFT), T(R_WAIT));
     read_name();
     net::start(g_wnd, kNetMsg);
@@ -1042,6 +1076,12 @@ void command(const char* cmd)
     else if (!std::strcmp(verb, "join")) { snprintf(g_addr, sizeof(g_addr), "%s", arg); click(H_CONNECT); }
     else if (!std::strcmp(verb, "start")) click(H_START);
     else if (!std::strcmp(verb, "leave")) click(H_LEAVE);
+    else if (!std::strcmp(verb, "toggle")) {
+        click(H_HEADER);
+        RECT c;
+        GetClientRect(g_main, &c);
+        layout_panel(c);
+    }
     else if (!std::strcmp(verb, "opt")) { if (g_snap.mode == net::Mode::Hosting) step_option(atoi(arg), dir); }
     InvalidateRect(g_wnd, nullptr, FALSE);
 }

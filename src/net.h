@@ -9,6 +9,7 @@ namespace rclan::net {
 constexpr int kMaxPlayers = 4; // host + 3 (the CPU slots of a single-player race)
 constexpr int kMaxGames = 8;
 constexpr int kNameLen = 32;
+constexpr int kTracksLen = 512; // comma-separated internal track names
 
 enum class Mode { Idle, Hosting, Connecting, Joined };
 
@@ -24,6 +25,7 @@ enum class Status {
     RejectedVersion,  // different game build or mod protocol
     ConnectionLost,
     HostClosed,
+    TrackMissing,     // race not started: this machine lacks the track (detail: its name)
 };
 
 struct Player {
@@ -85,6 +87,8 @@ void snapshot(Snapshot* out);
 void set_settings(const RaceSettings& s); // host
 void set_car(const game::Car& car);       // the local player's car (sent to the host)
 bool car_of(int slot, game::Car* out);    // host: a player's car
+void set_tracks(const char* ids);         // the tracks this machine has (game::track_ids)
+bool has_track(int slot, const char* id); // host: does that player have the track?
 void set_busy(bool busy);                 // local player is in a race / results
 
 // Host: sends the race to all clients and starts it locally.

@@ -3,6 +3,7 @@
 #include "build.h"
 #include "log.h"
 
+#include <cstdio>
 #include <cstring>
 
 namespace rclan::game {
@@ -102,16 +103,54 @@ static const char* track_desc(int i)
     return at<const char*>(kTrackList + 0x14) + i * 0xf8;
 }
 
-// The arena of a duel mode, as the game picks it ("battle" / "soccer").
-static const char* arena_desc(int mode)
+// A track by internal name, from the list of every track.
+static const char* find_desc(const char* id)
 {
-    const char* id = mode == ModeSoccer ? "soccer" : "battle";
-    int n = at<int>(kAllTracks + 0x18);
-    const char* d = at<const char*>(kAllTracks + 0x14);
+    int n = g_ok ? at<int>(kAllTracks + 0x18) : 0;
+    const char* d = g_ok ? at<const char*>(kAllTracks + 0x14) : nullptr;
     for (int i = 0; d && i < n; ++i)
         if (!lstrcmpiA(d + i * 0xf8, id)) return d + i * 0xf8;
-    LOG("game: arena %s not found", id);
     return nullptr;
+}
+
+static const char* desc_by_id(const char* id)
+{
+    const char* d = find_desc(id);
+    if (!d) LOG("game: track %s not found", id);
+    return d;
+}
+
+void track_ids(char* out, int size)
+{
+    int len = 0;
+    out[0] = '\0';
+    int n = g_ok ? at<int>(kAllTracks + 0x18) : 0;
+    const char* d = g_ok ? at<const char*>(kAllTracks + 0x14) : nullptr;
+    for (int i = 0; d && i < n; ++i) {
+        const char* id = d + i * 0xf8;
+        if (find_desc(id) != id) continue; // listed twice: keep the first
+        int w = snprintf(out + len, size - len, "%s%s", len ? "," : "", id);
+        if (w < 0 || w >= size - len) {
+            out[len] = '\0';
+            break;
+        }
+        len += w;
+    }
+}
+
+const char* track_name_of(const char* id)
+{
+    const char* d = find_desc(id);
+    return d ? d + 0xc : "";
+}
+
+// The track of a race: duel modes use their arena, races the track named by
+// the host (indices into the track list can differ between machines).
+static const char* race_desc(const Options& o)
+{
+    if (o.mode >= ModeBattle) return desc_by_id(o.mode == ModeSoccer ? "soccer" : "battle");
+    if (o.track_id[0]) return desc_by_id(o.track_id);
+    return track_desc(o.track);
 }
 
 int track_count() { return g_ok ? at<int>(kTrackList + 0x18) : 0; }
@@ -225,8 +264,9 @@ void start_race(const Options& o, const Entry* entries, int n)
     set_prefs(o);
     at<int>(kRace) = o.mode;
     at<int>(kHumans) = o.humans;
-    if (const char* d = o.mode >= ModeBattle ? arena_desc(o.mode) : track_desc(o.track))
-        reinterpret_cast<FnThis1>(kFnSetTrack)(kTrack, 0, (unsigned)(UINT_PTR)d);
+    const char* d = race_desc(o);
+    if (!d) return; // not started: race::begin reports it
+    reinterpret_cast<FnThis1>(kFnSetTrack)(kTrack, 0, (unsigned)(UINT_PTR)d);
     reinterpret_cast<FnThis0>(kFnTableClear)(kTable, 0);
     for (int i = 0; i < n && i < kMaxCars; ++i) {
         const int* raw = reinterpret_cast<const int*>(entries[i].raw);
@@ -240,9 +280,8 @@ void start_race(const Options& o, const Entry* entries, int n)
     }
     at<unsigned>(kRng) = o.seed;
     at<unsigned>(kRng2) = o.seed ^ 0x9e3779b9u;
-    LOG("game: starting race: mode %d, track %d (%s), %d cars, %d humans, seed %#x", o.mode,
-        o.track, o.mode >= ModeBattle ? (o.mode == ModeSoccer ? "soccer" : "battle") : track_name(o.track),
-        n, o.humans, o.seed);
+    LOG("game: starting race: mode %d, track %s, %d cars, %d humans, seed %#x", o.mode, d, n,
+        o.humans, o.seed);
     reinterpret_cast<FnThis0>(kFnRaceStart)(kRace, 0);
 }
 
