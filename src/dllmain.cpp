@@ -44,7 +44,7 @@ void startup()
         std::strcpy(path, "rclan.log");
     rclan::log::init(path);
 
-    LOG("rclan.asi loaded (built " __DATE__ " " __TIME__ ")");
+    LOG("rclan.asi " RCLAN_VERSION " loaded (built " __DATE__ " " __TIME__ ")");
     GetModuleFileNameA(nullptr, path, MAX_PATH);
     LOG("process: %s", path);
     if (GetModuleFileNameA(GetModuleHandleA("winmm.dll"), path, MAX_PATH))

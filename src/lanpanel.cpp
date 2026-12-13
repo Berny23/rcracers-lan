@@ -791,6 +791,8 @@ void paint(HDC dc, const RECT& rc)
     add_hit({0, 0, kW, 60}, H_HEADER);
     if (g_collapsed) return;
     rail(dc, kPad - 6, kW - kPad + 6, 62);
+    RECT ver = {kPad, rc.bottom - 26, kW - kPad, rc.bottom - 10};
+    text(dc, "v" RCLAN_VERSION, ver, DT_RIGHT | DT_VCENTER | DT_SINGLELINE, kGold, g_small_font);
 
     int y = 76;
     switch (g_snap.mode) {

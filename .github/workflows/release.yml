@@ -1,0 +1,30 @@
+# Builds the mod when a version tag (v1.1.0, ...) is pushed and attaches the
+# release zip to the GitHub release. The version comes from the tag.
+# Ubuntu's MinGW links against msvcrt.dll, so the build also runs on Windows 7.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-i686 zip unzip
+
+      - name: Build
+        run: make release VERSION="${GITHUB_REF_NAME#v}"
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: build/rclan-*.zip
+          generate_release_notes: true

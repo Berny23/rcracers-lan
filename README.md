@@ -25,13 +25,11 @@ All players need the same version of the game and the mod.
 
 ## Install
 
-1. Download [rclan-1.0.0.zip](https://github.com/Berny23/rcracers-lan/releases/download/v1.0.0/rclan-1.0.0.zip) from the releases.
+1. Download [rclan-1.1.0.zip](https://github.com/Berny23/rcracers-lan/releases/download/v1.1.0/rclan-1.1.0.zip) from the releases.
 2. Extract it into the game folder (the one with `RCRacers.exe`).
 3. Start the game.
 
 If the mod is not loading automatically on Linux, add `WINEDLLOVERRIDES="winmm=n,b"` to its start parameters.
-
-Windows 7 also needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x86.exe) (x86).
 
 ## Playing
 
@@ -44,8 +42,10 @@ Your firewall must allow UDP port 47624 and TCP port 47625.
 
 ```
 make            # needs mingw-w64-gcc
-make release    # build/rclan-1.0.0.zip
+make release    # build/rclan-1.1.0.zip
 ```
+
+Pushing a version tag (`v1.1.0`) builds the release zip on GitHub and attaches it to the release.
 
 ## Note
 

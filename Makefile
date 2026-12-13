@@ -6,12 +6,12 @@
 #   make run        install, then launch the game via Proton (see run.sh: PROTON, PREFIX)
 #   make release    build/rclan-$(VERSION).zip: unpack into the game folder
 
+VERSION  := 1.1.0
+
 CXX      := i686-w64-mingw32-g++
-CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
+CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti -DRCLAN_VERSION='"$(VERSION)"'
 LDFLAGS  := -shared -static -static-libgcc -static-libstdc++ -s
 LDLIBS   := -lws2_32 -lgdi32
-
-VERSION  := 1.0.0
 
 # Game folder (the one with RCRacers.exe), e.g. make install GAME_DIR=/path/to/RCRacersDeluxe
 GAME_DIR ?=
